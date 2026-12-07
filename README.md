@@ -2,7 +2,7 @@
 
 [NOTE: all other text here is AI gen, currently very much vibe coding an MVP ]
 
-AirDrop-style file transfer between an iPhone and an Arch Linux machine. The laptop runs a single Go daemon; the iPhone uses two iOS Shortcuts.
+AirDrop-style file transfer between an iPhone and a Linux machine. The laptop runs a single Go daemon; the iPhone uses two iOS Shortcuts.
 
 ## Features
 

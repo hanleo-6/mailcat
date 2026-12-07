@@ -1,6 +1,6 @@
 # mailcat specification
 
-mailcat is an AirDrop-style file transfer between an iPhone and an Arch Linux machine. The laptop runs a single Go daemon; the phone uses two iOS Shortcuts.
+mailcat is an AirDrop-style file transfer between an iPhone and a Linux machine. The laptop runs a single Go daemon; the phone uses two iOS Shortcuts.
 The phone always initiates: it pushes files to the laptop's inbox, and pulls files the laptop has placed in an outbox.
 
 ## 1. Goals and non-goals
@@ -170,7 +170,7 @@ Exit codes: `0` success, `1` runtime error, `2` usage error.
 
 ## 9. iOS Shortcuts
 
-Both Shortcuts begin with two Text actions stored in variables `Host` (e.g. `http://arch.local:8765` or `https://arch.<tailnet>.ts.net`) and `Token`.
+Both Shortcuts begin with two Text actions stored in variables `Host` (e.g. `http://<host>.local:8765` or `https://<host>.<tailnet>.ts.net`) and `Token`.
 
 ### 9.1 Send to mailcat
 - Show in Share Sheet; accepts Images, Media, Files, PDFs.

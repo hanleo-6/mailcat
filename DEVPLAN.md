@@ -37,7 +37,7 @@ mailcat/
 
 **Goal:** prove the phone can reach the laptop before writing any code.
 
-- [ ] `pacman -S go avahi nss-mdns libvips perl-image-exiftool`
+- [ ] Install Go 1.22+, Avahi (for `.local` mDNS), `libvips` + `libheif` (for M5 HEIC conversion), and optionally `exiftool` via your distro's package manager.
 - [ ] `systemctl enable --now avahi-daemon`; confirm systemd-resolved is not also answering mDNS (`resolvectl mdns` shows `no`, or `MulticastDNS=no` in `resolved.conf`).
 - [ ] If a firewall is active, allow TCP 8765 from the LAN and hotspot subnets only.
 - [ ] Run `python -m http.server 8765` and load `http://<host>.local:8765` in Safari.
@@ -163,7 +163,7 @@ mailcat/
 
 ## M10: Tailscale → v0.3
 
-- [ ] `pacman -S tailscale`; `systemctl enable --now tailscaled`; `tailscale up`.
+- [ ] Install `tailscale` via your distro's package manager; `systemctl enable --now tailscaled`; `tailscale up`.
 - [ ] Install the iOS Tailscale app; enable VPN On Demand.
 - [ ] Enable MagicDNS and HTTPS certificates in the tailnet admin console.
 - [ ] `tailscale serve --bg 8765`; set `listen` to `["127.0.0.1:8765"]`.
