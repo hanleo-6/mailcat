@@ -22,7 +22,7 @@ const (
 	maxLinkAttempts = 1000
 )
 
-// Sanitise cleans a filename received from the network according to SPEC.md 4.3.
+// Sanitise cleans a network filename and falls back to a timestamped name if empty.
 func Sanitise(name, contentType string) string {
 	return sanitiseAt(name, contentType, time.Now())
 }
@@ -88,7 +88,6 @@ func truncateUTF8(s string, maxBytes int) string {
 		}
 		n = i
 	}
-	// Check if the rune starting at n fits within maxBytes.
 	_, size := utf8.DecodeRuneInString(s[n:])
 	if n+size <= maxBytes {
 		return s[:n+size]
@@ -96,9 +95,7 @@ func truncateUTF8(s string, maxBytes int) string {
 	return s[:n]
 }
 
-// Publish streams r into a .partial-<rand> file in inboxDir, fsyncs it, and
-// atomically publishes it under name (or "stem (N).ext" on collision) via link(2).
-// Partial files are always removed before returning.
+// Publish streams r to a partial file, fsyncs, and publishes it atomically via link(2).
 func Publish(inboxDir, name string, r io.Reader) (string, int64, error) {
 	f, partialPath, err := createPartial(inboxDir)
 	if err != nil {
@@ -126,8 +123,7 @@ func Publish(inboxDir, name string, r io.Reader) (string, int64, error) {
 	return finalName, written, nil
 }
 
-// PublishFile atomically links partialPath into inboxDir under name (or
-// "stem (1).ext", "stem (2).ext", ... on EEXIST) and removes partialPath.
+// PublishFile links partialPath into inboxDir without clobbering and removes partialPath.
 func PublishFile(inboxDir, partialPath, name string) (string, error) {
 	defer os.Remove(partialPath)
 
@@ -179,8 +175,7 @@ func createPartial(inboxDir string) (*os.File, string, error) {
 	return nil, "", errors.New("could not create unique partial file")
 }
 
-// CleanPartials removes any stale .partial-* files in inboxDir left behind by
-// an interrupted transfer.
+// CleanPartials removes stale .partial-* files in inboxDir.
 func CleanPartials(inboxDir string) (int, error) {
 	entries, err := os.ReadDir(inboxDir)
 	if err != nil {

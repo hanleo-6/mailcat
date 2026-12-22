@@ -17,16 +17,15 @@ import (
 	"github.com/hanleo-6/mailcat/internal/store"
 )
 
-// Notifier matches the desktop notification interface used by the server.
+// Notifier sends desktop notifications.
 type Notifier interface {
 	Notify(summary, body, path string)
 }
 
-// RunnerFunc converts srcPath into dstPath in the requested format ("png", "jpeg", "avif").
+// RunnerFunc converts srcPath into dstPath for a target format.
 type RunnerFunc func(ctx context.Context, srcPath, dstPath, format string, jpegQuality int) error
 
-// IsHEIC reports whether a file should be treated as HEIC/HEIF based on its
-// filename extension or Content-Type header (SPEC.md 5.1).
+// IsHEIC reports whether filename or contentType indicates HEIC/HEIF.
 func IsHEIC(filename, contentType string) bool {
 	switch strings.ToLower(filepath.Ext(filename)) {
 	case ".heic", ".heif":
@@ -43,7 +42,7 @@ func IsHEIC(filename, contentType string) bool {
 	return false
 }
 
-// OutputExt returns the target filename extension for a conversion format.
+// OutputExt returns the file extension for format.
 func OutputExt(format string) (string, error) {
 	switch format {
 	case "png":
@@ -57,7 +56,7 @@ func OutputExt(format string) (string, error) {
 	}
 }
 
-// VipsRunner invokes `vips copy` per SPEC.md section 7.
+// VipsRunner converts an image using `vips copy`.
 func VipsRunner(ctx context.Context, srcPath, dstPath, format string, jpegQuality int) error {
 	dstSpec := dstPath
 	if format == "jpeg" {
@@ -74,7 +73,7 @@ func VipsRunner(ctx context.Context, srcPath, dstPath, format string, jpegQualit
 	return nil
 }
 
-// Pool runs HEIC conversions concurrently in a bounded worker pool.
+// Pool runs HEIC conversions in a bounded worker pool.
 type Pool struct {
 	inboxDir    string
 	format      string
@@ -90,8 +89,7 @@ type Pool struct {
 	wg     sync.WaitGroup
 }
 
-// New creates and starts a conversion worker pool. If cfg.HEICFormat is "keep",
-// New returns nil and starts no goroutines.
+// New starts a conversion pool, or returns nil if heic_format is "keep".
 func New(cfg *config.Config, notifier Notifier, logger *log.Logger) *Pool {
 	if cfg.HEICFormat == "keep" {
 		return nil
@@ -129,8 +127,7 @@ func newWithRunner(cfg *config.Config, notifier Notifier, logger *log.Logger, qu
 	return p
 }
 
-// Enqueue adds a published inbox filename to the conversion queue.
-// Returns false if the pool is nil, closed, or its bounded queue is full.
+// Enqueue queues a filename for conversion, returning false if dropped.
 func (p *Pool) Enqueue(filename string) bool {
 	if p == nil {
 		return false
@@ -149,7 +146,7 @@ func (p *Pool) Enqueue(filename string) bool {
 	}
 }
 
-// Close stops accepting new jobs and waits for queued conversions to complete.
+// Close drains queued conversions and stops workers.
 func (p *Pool) Close() {
 	if p == nil {
 		return

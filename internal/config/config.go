@@ -22,7 +22,7 @@ const (
 	DefaultConvertWorkers = 1
 )
 
-// Duration wraps time.Duration for JSON encoding using time.ParseDuration syntax.
+// Duration encodes time.Duration as a JSON string.
 type Duration struct {
 	time.Duration
 }
@@ -44,7 +44,7 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Config holds the mailcat configuration (SPEC.md section 3).
+// Config holds mailcat settings.
 type Config struct {
 	Listen         []string `json:"listen"`
 	Token          string   `json:"token"`
@@ -60,8 +60,7 @@ type Config struct {
 	ConvertWorkers int      `json:"convert_workers"`
 }
 
-// Path returns the default config file path: $XDG_CONFIG_HOME/mailcat/config.json
-// or ~/.config/mailcat/config.json.
+// Path returns the default config file path.
 func Path() (string, error) {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		return filepath.Join(xdg, "mailcat", "config.json"), nil
@@ -73,8 +72,7 @@ func Path() (string, error) {
 	return filepath.Join(home, ".config", "mailcat", "config.json"), nil
 }
 
-// Default returns a Config populated with spec defaults and XDG-resolved directories.
-// Token is left empty; call GenerateToken when creating a new config.
+// Default returns a Config with default values and XDG paths.
 func Default() (*Config, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -106,7 +104,7 @@ func Default() (*Config, error) {
 	}, nil
 }
 
-// GenerateToken returns 32 cryptographically random bytes encoded as base64url (unpadded).
+// GenerateToken returns a random 32-byte base64url token.
 func GenerateToken() (string, error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
@@ -115,7 +113,7 @@ func GenerateToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// Load reads, permission-checks, parses, and validates the config file at path.
+// Load reads, permission-checks (0600), and validates path.
 func Load(path string) (*Config, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -150,7 +148,7 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
-// Validate checks all config constraints from SPEC.md section 3.
+// Validate checks config constraints.
 func (c *Config) Validate() error {
 	if len(c.Listen) == 0 {
 		return errors.New("listen must contain at least one address")
@@ -202,8 +200,7 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// Write serialises cfg to path with mode 0600. If force is false and path exists,
-// Write returns an error wrapping os.ErrExist.
+// Write saves cfg to path (mode 0600), refusing to overwrite unless force is true.
 func Write(path string, cfg *Config, force bool) error {
 	if err := cfg.Validate(); err != nil {
 		return err

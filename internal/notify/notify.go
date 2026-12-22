@@ -26,8 +26,6 @@ const (
 	signalNotificationClosed = notifyInterface + ".NotificationClosed"
 )
 
-// busClient abstracts the D-Bus operations so Notifier can be unit-tested
-// without a live session bus.
 type busClient interface {
 	GetCapabilities() ([]string, error)
 	Notify(summary, body string, actions []string) (uint32, error)
@@ -109,8 +107,7 @@ func (c *dbusClient) Close() error {
 	return c.conn.Close()
 }
 
-// Notifier sends desktop notifications over the session D-Bus and handles
-// ActionInvoked / NotificationClosed signals.
+// Notifier sends D-Bus notifications and handles action/close signals.
 type Notifier struct {
 	bus        busClient
 	logger     *log.Logger
@@ -125,9 +122,7 @@ type Notifier struct {
 	wg        sync.WaitGroup
 }
 
-// New connects to the session D-Bus and starts the notification signal loop.
-// If no session bus is available, it logs the reason and returns a no-op
-// Notifier so transfers are never blocked.
+// New connects to the session D-Bus, or returns a no-op Notifier if unavailable.
 func New(logger *log.Logger) *Notifier {
 	if logger == nil {
 		logger = log.Default()
@@ -177,9 +172,7 @@ func newWithClient(client busClient, logger *log.Logger, openFn func(string) err
 	return n
 }
 
-// Notify sends a desktop notification. If the daemon supports actions and path
-// is non-empty, "Open" and "Show in folder" actions are attached; otherwise
-// path is appended to the body. Errors are logged and never returned.
+// Notify sends a notification with open/show actions when supported.
 func (n *Notifier) Notify(summary, body, path string) {
 	if n == nil || n.bus == nil {
 		return
@@ -214,7 +207,7 @@ func (n *Notifier) Notify(summary, body, path string) {
 	}
 }
 
-// TrackedCount returns the number of active notification IDs in the map.
+// TrackedCount returns the number of active tracked notifications.
 func (n *Notifier) TrackedCount() int {
 	if n == nil {
 		return 0
@@ -224,7 +217,7 @@ func (n *Notifier) TrackedCount() int {
 	return len(n.paths)
 }
 
-// Close shuts down the D-Bus connection and stops the signal loop.
+// Close closes the D-Bus connection and stops the signal loop.
 func (n *Notifier) Close() error {
 	if n == nil || n.bus == nil {
 		return nil

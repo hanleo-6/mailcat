@@ -7,20 +7,19 @@ import (
 	"strings"
 )
 
-// WriteJSON writes v as JSON with the given HTTP status code.
+// WriteJSON encodes v as JSON with status.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// WriteError writes a standard {"error": "<message>"} JSON response.
+// WriteError writes a JSON {"error": message} response.
 func WriteError(w http.ResponseWriter, status int, message string) {
 	WriteJSON(w, status, map[string]string{"error": message})
 }
 
-// BearerAuth returns middleware that requires Authorization: Bearer <token>,
-// compared in constant time. Unauthorised requests receive a JSON 401.
+// BearerAuth enforces constant-time Bearer token auth.
 func BearerAuth(token string) func(http.Handler) http.Handler {
 	expected := []byte(token)
 	return func(next http.Handler) http.Handler {
