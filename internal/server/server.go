@@ -15,17 +15,17 @@ import (
 	"github.com/hanleo-6/mailcat/internal/store"
 )
 
-// Notifier sends desktop notifications for completed transfers.
+// Notifier sends desktop notifications.
 type Notifier interface {
 	Notify(summary, body, path string)
 }
 
-// Converter queues published HEIC files for background conversion.
+// Converter queues HEIC files for conversion.
 type Converter interface {
 	Enqueue(filename string) bool
 }
 
-// Server is the mailcat HTTP server.
+// Server serves the mailcat HTTP API.
 type Server struct {
 	cfg       *config.Config
 	mux       *http.ServeMux
@@ -34,7 +34,7 @@ type Server struct {
 	converter Converter
 }
 
-// New constructs a Server with all routes registered.
+// New creates a Server with all HTTP routes registered.
 func New(cfg *config.Config, logger *log.Logger) *Server {
 	if logger == nil {
 		logger = log.Default()
@@ -47,48 +47,52 @@ func New(cfg *config.Config, logger *log.Logger) *Server {
 
 	auth := BearerAuth(cfg.Token)
 
-	s.mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	notImplemented := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		WriteError(w, http.StatusNotImplemented, "not implemented")
-	})
 	s.mux.Handle("POST /upload", auth(http.HandlerFunc(s.handleUpload)))
-	s.mux.Handle("GET /outbox", auth(notImplemented))
-	s.mux.Handle("GET /outbox/{id}", auth(notImplemented))
-	s.mux.Handle("POST /outbox/{id}/ack", auth(notImplemented))
+	s.mux.Handle("GET /outbox", auth(http.HandlerFunc(s.handleOutboxGet)))
+	s.mux.Handle("GET /outbox/{id}", auth(http.HandlerFunc(s.handleOutboxIDGet)))
+	s.mux.Handle("POST /outbox/{id}/ack", auth(http.HandlerFunc(s.handleOutboxIDAck)))
 
 	return s
 }
 
-// SetNotifier configures the desktop notifier used after transfers complete.
+// SetNotifier attaches a desktop notifier.
 func (s *Server) SetNotifier(n Notifier) {
 	s.notifier = n
 }
 
-// SetConverter configures the HEIC conversion pool. Pass nil to disable conversion.
+// SetConverter attaches an HEIC conversion pool.
 func (s *Server) SetConverter(c Converter) {
 	s.converter = c
 }
 
-// Handler returns the HTTP handler for testing or embedding.
+// Handler returns the server's HTTP handler.
 func (s *Server) Handler() http.Handler {
 	return s.mux
 }
 
-// Run binds every configured listen address and serves until ctx is cancelled
-// or an unexpected listener error occurs.
+// Run binds all configured addresses and serves until ctx is cancelled.
 func (s *Server) Run(ctx context.Context) error {
 	if err := os.MkdirAll(s.cfg.InboxDir, 0o755); err != nil {
 		return fmt.Errorf("create inbox_dir: %w", err)
+	}
+	if err := os.MkdirAll(s.cfg.OutboxDir, 0o755); err != nil {
+		return fmt.Errorf("create outbox_dir: %w", err)
 	}
 	if removed, err := store.CleanPartials(s.cfg.InboxDir); err != nil {
 		return fmt.Errorf("clean stale partials: %w", err)
 	} else if removed > 0 {
 		s.logger.Printf("removed %d stale partial file(s)", removed)
+	}
+	if pruned, err := store.OutboxPrune(s.cfg.OutboxDir, s.cfg.OutboxTTL.Duration); err != nil {
+		s.logger.Printf("initial outbox prune failed: %v", err)
+	} else if pruned > 0 {
+		s.logger.Printf("pruned %d expired outbox item(s)", pruned)
 	}
 
 	listeners := make([]net.Listener, 0, len(s.cfg.Listen))
@@ -111,6 +115,29 @@ func (s *Server) Run(ctx context.Context) error {
 
 	errCh := make(chan error, len(listeners))
 	var wg sync.WaitGroup
+
+	if s.cfg.PruneInterval.Duration > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ticker := time.NewTicker(s.cfg.PruneInterval.Duration)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					pruned, err := store.OutboxPrune(s.cfg.OutboxDir, s.cfg.OutboxTTL.Duration)
+					if err != nil {
+						s.logger.Printf("outbox prune failed: %v", err)
+					} else if pruned > 0 {
+						s.logger.Printf("pruned %d expired outbox item(s)", pruned)
+					}
+				}
+			}
+		}()
+	}
+
 	for _, ln := range listeners {
 		wg.Add(1)
 		go func(l net.Listener) {

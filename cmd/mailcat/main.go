@@ -10,11 +10,14 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"text/tabwriter"
+	"time"
 
 	"github.com/hanleo-6/mailcat/internal/config"
 	"github.com/hanleo-6/mailcat/internal/convert"
 	"github.com/hanleo-6/mailcat/internal/notify"
 	"github.com/hanleo-6/mailcat/internal/server"
+	"github.com/hanleo-6/mailcat/internal/store"
 )
 
 const (
@@ -38,6 +41,12 @@ func run(args []string) int {
 		return runInit(args[1:])
 	case "serve":
 		return runServe(args[1:])
+	case "send":
+		return runSend(args[1:])
+	case "ls":
+		return runLs(args[1:])
+	case "rm":
+		return runRm(args[1:])
 	case "token":
 		return runToken(args[1:])
 	case "-h", "--help", "help":
@@ -54,9 +63,12 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: mailcat <command> [flags]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Commands:")
-	fmt.Fprintln(w, "  init [--force]   Create config (0600) with a fresh token and directories")
-	fmt.Fprintln(w, "  serve            Run the HTTP server in the foreground")
-	fmt.Fprintln(w, "  token            Print the bearer token from the config")
+	fmt.Fprintln(w, "  init [--force]           Create config (0600) with a fresh token and directories")
+	fmt.Fprintln(w, "  serve                    Run the HTTP server in the foreground")
+	fmt.Fprintln(w, "  send [--once] <file>...  Add files to the outbox")
+	fmt.Fprintln(w, "  ls [--all]               List outbox items")
+	fmt.Fprintln(w, "  rm <id>... | --all       Remove outbox items")
+	fmt.Fprintln(w, "  token                    Print the bearer token from the config")
 }
 
 func runInit(args []string) int {
@@ -182,5 +194,133 @@ func runServe(args []string) int {
 		logger.Printf("error: %v", err)
 		return exitRuntime
 	}
+
 	return exitOK
+}
+
+func runSend(args []string) int {
+	fs := flag.NewFlagSet("send", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	once := fs.Bool("once", false, "delete item from outbox after pull")
+	if fs.Parse(args) != nil || fs.NArg() == 0 {
+		printUsage(os.Stderr)
+		return exitUsage
+	}
+	cfgPath, err := config.Path()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat send: %v\n", err)
+		return exitRuntime
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat send: %v\n", err)
+		return exitRuntime
+	}
+	for _, path := range fs.Args() {
+		item, err := store.OutboxAdd(cfg.OutboxDir, path, *once)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "mailcat send: %v\n", err)
+			return exitRuntime
+		}
+		fmt.Printf("%s  %s\n", item.ID, item.Name)
+	}
+	return exitOK
+}
+
+func runLs(args []string) int {
+	fs := flag.NewFlagSet("ls", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	all := fs.Bool("all", false, "include pulled items")
+
+	if fs.Parse(args) != nil || fs.NArg() != 0 {
+		printUsage(os.Stderr)
+		return exitUsage
+	}
+	cfgPath, err := config.Path()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat ls: %v\n", err)
+		return exitRuntime
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat ls: %v\n", err)
+		return exitRuntime
+	}
+	items, err := store.OutboxList(cfg.OutboxDir, *all, cfg.OutboxTTL.Duration)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat ls: %v\n", err)
+		return exitRuntime
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	defer tw.Flush()
+	fmt.Fprintln(tw, "ID\tNAME\tSIZE\tAGE\tSTATE")
+	for _, item := range items {
+		state := "pending"
+		if item.AckedAt != nil {
+			state = "pulled"
+		} else if item.Once {
+			state = "once"
+		}
+		age := time.Since(item.CreatedAt).Round(time.Second)
+		if age < 0 {
+			age = 0
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", item.ID, item.Name, formatSize(item.Size), age, state)
+	}
+	return exitOK
+}
+
+func runRm(args []string) int {
+	fs := flag.NewFlagSet("rm", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	all := fs.Bool("all", false, "remove all outbox items")
+
+	if fs.Parse(args) != nil || (*all && fs.NArg() > 0) || (!*all && fs.NArg() == 0) {
+		printUsage(os.Stderr)
+		return exitUsage
+	}
+	cfgPath, err := config.Path()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat rm: %v\n", err)
+		return exitRuntime
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat rm: %v\n", err)
+		return exitRuntime
+	}
+	if *all {
+		removed, err := store.OutboxRemoveAll(cfg.OutboxDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "mailcat rm: %v\n", err)
+			return exitRuntime
+		}
+		fmt.Fprintf(os.Stderr, "removed %d item(s)\n", removed)
+		return exitOK
+	}
+	for _, id := range fs.Args() {
+		if err := store.OutboxRemove(cfg.OutboxDir, id); err != nil {
+			fmt.Fprintf(os.Stderr, "mailcat rm: %s: %v\n", id, err)
+			return exitRuntime
+		}
+	}
+	return exitOK
+}
+
+func formatSize(n int64) string {
+	const (
+		kib = 1024
+		mib = 1024 * kib
+		gib = 1024 * mib
+	)
+	switch {
+	case n >= gib:
+		return fmt.Sprintf("%.1f GiB", float64(n)/gib)
+	case n >= mib:
+		return fmt.Sprintf("%.1f MiB", float64(n)/mib)
+	case n >= kib:
+		return fmt.Sprintf("%.1f KiB", float64(n)/kib)
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
 }
