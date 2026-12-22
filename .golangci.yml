@@ -1,0 +1,24 @@
+version: "2"
+linters:
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - revive
+    - misspell
+    - errorlint
+    - nilerr
+    - bodyclose
+    - gosec
+    - gocritic
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+formatters:
+  enable:
+    - gofumpt
+    - goimports
