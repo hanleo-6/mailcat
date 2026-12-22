@@ -213,9 +213,7 @@ func TestDismissFiftyNotificationsCleansMap(t *testing.T) {
 }
 
 func TestNoSessionBusIsNoOp(t *testing.T) {
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
-	// Ensure fallback XDG_RUNTIME_DIR/bus does not exist.
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "missing.sock"))
 
 	var logBuf bytes.Buffer
 	n := New(log.New(&logBuf, "", 0))
