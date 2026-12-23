@@ -1,3 +1,4 @@
+// Package store manages atomic inbox and outbox filesystem operations.
 package store
 
 import (
@@ -22,7 +23,7 @@ const (
 	maxLinkAttempts = 1000
 )
 
-// Sanitise cleans a network filename and falls back to a timestamped name if empty.
+// Sanitise cleans a network filename, falls back to a timestamped name if empty.
 func Sanitise(name, contentType string) string {
 	return sanitiseAt(name, contentType, time.Now())
 }
@@ -95,13 +96,13 @@ func truncateUTF8(s string, maxBytes int) string {
 	return s[:n]
 }
 
-// Publish streams r to a partial file, fsyncs, and publishes it atomically via link(2).
+// Publish streams r to a partial file, fsyncs, and publishes it atomically
 func Publish(inboxDir, name string, r io.Reader) (string, int64, error) {
 	f, partialPath, err := createPartial(inboxDir)
 	if err != nil {
 		return "", 0, err
 	}
-	defer os.Remove(partialPath)
+	defer func() { _ = os.Remove(partialPath) }()
 
 	written, copyErr := io.Copy(f, r)
 	if copyErr != nil {
@@ -123,9 +124,9 @@ func Publish(inboxDir, name string, r io.Reader) (string, int64, error) {
 	return finalName, written, nil
 }
 
-// PublishFile links partialPath into inboxDir without clobbering and removes partialPath.
+// PublishFile links partialPath into inboxDir and removes partialPath.
 func PublishFile(inboxDir, partialPath, name string) (string, error) {
-	defer os.Remove(partialPath)
+	defer func() { _ = os.Remove(partialPath) }()
 
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
@@ -163,6 +164,7 @@ func createPartial(inboxDir string) (*os.File, string, error) {
 			return nil, "", fmt.Errorf("generate partial name: %w", err)
 		}
 		path := filepath.Join(inboxDir, partialPrefix+hex.EncodeToString(rnd[:]))
+		//nolint:gosec // received user files in inbox_dir use standard 0644 permissions
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err == nil {
 			return f, path, nil
@@ -175,7 +177,7 @@ func createPartial(inboxDir string) (*os.File, string, error) {
 	return nil, "", errors.New("could not create unique partial file")
 }
 
-// CleanPartials removes stale .partial-* files in inboxDir.
+// CleanPartials removes any .partial-* files in inboxDir.
 func CleanPartials(inboxDir string) (int, error) {
 	entries, err := os.ReadDir(inboxDir)
 	if err != nil {

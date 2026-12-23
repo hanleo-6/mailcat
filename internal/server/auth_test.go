@@ -32,7 +32,7 @@ func TestHealthEndpoint(t *testing.T) {
 func TestBearerAuthMiddleware(t *testing.T) {
 	const token = "super-secret-token"
 
-	protected := BearerAuth(token)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	protected := BearerAuth(token)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]string{"ok": "yes"})
 	}))
 

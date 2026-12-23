@@ -1,3 +1,4 @@
+// Package main implements the mailcat CLI.
 package main
 
 import (
@@ -60,15 +61,15 @@ func run(args []string) int {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: mailcat <command> [flags]")
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Commands:")
-	fmt.Fprintln(w, "  init [--force]           Create config (0600) with a fresh token and directories")
-	fmt.Fprintln(w, "  serve                    Run the HTTP server in the foreground")
-	fmt.Fprintln(w, "  send [--once] <file>...  Add files to the outbox")
-	fmt.Fprintln(w, "  ls [--all]               List outbox items")
-	fmt.Fprintln(w, "  rm <id>... | --all       Remove outbox items")
-	fmt.Fprintln(w, "  token                    Print the bearer token from the config")
+	_, _ = fmt.Fprintln(w, "Usage: mailcat <command> [flags]")
+	_, _ = fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w, "Commands:")
+	_, _ = fmt.Fprintln(w, "  init [--force]           Create config (0600) with a fresh token and directories")
+	_, _ = fmt.Fprintln(w, "  serve                    Run the HTTP server in the foreground")
+	_, _ = fmt.Fprintln(w, "  send [--once] <file>...  Add files to the outbox")
+	_, _ = fmt.Fprintln(w, "  ls [--all]               List outbox items")
+	_, _ = fmt.Fprintln(w, "  rm <id>... | --all       Remove outbox items")
+	_, _ = fmt.Fprintln(w, "  token                    Print the bearer token from the config")
 }
 
 func runInit(args []string) int {
@@ -111,11 +112,11 @@ func runInit(args []string) int {
 		return exitRuntime
 	}
 
-	if err := os.MkdirAll(cfg.InboxDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfg.InboxDir, 0o750); err != nil {
 		fmt.Fprintf(os.Stderr, "mailcat init: create inbox_dir: %v\n", err)
 		return exitRuntime
 	}
-	if err := os.MkdirAll(cfg.OutboxDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfg.OutboxDir, 0o750); err != nil {
 		fmt.Fprintf(os.Stderr, "mailcat init: create outbox_dir: %v\n", err)
 		return exitRuntime
 	}
@@ -174,7 +175,7 @@ func runServe(args []string) int {
 
 	logger := log.New(os.Stderr, "mailcat: ", log.LstdFlags)
 	notifier := notify.New(logger)
-	defer notifier.Close()
+	defer func() { _ = notifier.Close() }()
 
 	pool := convert.New(cfg, notifier, logger)
 	if pool != nil {
@@ -252,8 +253,7 @@ func runLs(args []string) int {
 		return exitRuntime
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	defer tw.Flush()
-	fmt.Fprintln(tw, "ID\tNAME\tSIZE\tAGE\tSTATE")
+	_, _ = fmt.Fprintln(tw, "ID\tNAME\tSIZE\tAGE\tSTATE")
 	for _, item := range items {
 		state := "pending"
 		if item.AckedAt != nil {
@@ -265,7 +265,11 @@ func runLs(args []string) int {
 		if age < 0 {
 			age = 0
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", item.ID, item.Name, formatSize(item.Size), age, state)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", item.ID, item.Name, formatSize(item.Size), age, state)
+	}
+	if err := tw.Flush(); err != nil {
+		fmt.Fprintf(os.Stderr, "mailcat ls: %v\n", err)
+		return exitRuntime
 	}
 	return exitOK
 }

@@ -1,3 +1,4 @@
+// Package convert runs background HEIC conversions using libvips.
 package convert
 
 import (
@@ -25,7 +26,7 @@ type Notifier interface {
 // RunnerFunc converts srcPath into dstPath for a target format.
 type RunnerFunc func(ctx context.Context, srcPath, dstPath, format string, jpegQuality int) error
 
-// IsHEIC reports whether filename or contentType indicates HEIC/HEIF.
+// IsHEIC returns whether filename or contentType are HEIC/HEIF.
 func IsHEIC(filename, contentType string) bool {
 	switch strings.ToLower(filepath.Ext(filename)) {
 	case ".heic", ".heif":
@@ -62,6 +63,7 @@ func VipsRunner(ctx context.Context, srcPath, dstPath, format string, jpegQualit
 	if format == "jpeg" {
 		dstSpec = fmt.Sprintf("%s[Q=%d]", dstPath, jpegQuality)
 	}
+	//nolint:gosec // fixed binary name "vips" with argument slice
 	cmd := exec.CommandContext(ctx, "vips", "copy", srcPath, dstSpec)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))
@@ -127,7 +129,7 @@ func newWithRunner(cfg *config.Config, notifier Notifier, logger *log.Logger, qu
 	return p
 }
 
-// Enqueue queues a filename for conversion, returning false if dropped.
+// Enqueue queues a filename for conversion, returns false if filename was dropped.
 func (p *Pool) Enqueue(filename string) bool {
 	if p == nil {
 		return false
@@ -146,7 +148,7 @@ func (p *Pool) Enqueue(filename string) bool {
 	}
 }
 
-// Close drains queued conversions and stops workers.
+// Close waits for queued conversions to finish then stops workers.
 func (p *Pool) Close() {
 	if p == nil {
 		return
@@ -181,7 +183,7 @@ func (p *Pool) process(originalName string) {
 		p.fail(originalName, originalPath, err)
 		return
 	}
-	defer os.Remove(partialPath)
+	defer func() { _ = os.Remove(partialPath) }()
 
 	if err := p.runner(context.Background(), originalPath, partialPath, p.format, p.jpegQuality); err != nil {
 		p.fail(originalName, originalPath, err)
@@ -198,7 +200,7 @@ func (p *Pool) process(originalName string) {
 
 	if p.keepHEIC {
 		origDir := filepath.Join(p.inboxDir, ".originals")
-		if err := os.MkdirAll(origDir, 0o755); err != nil {
+		if err := os.MkdirAll(origDir, 0o750); err != nil {
 			p.logger.Printf("create .originals dir failed (keeping %s in inbox): %v", originalName, err)
 		} else if _, err := store.PublishFile(origDir, originalPath, originalName); err != nil {
 			p.logger.Printf("move %s to .originals failed (keeping in inbox): %v", originalName, err)

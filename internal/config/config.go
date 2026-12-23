@@ -1,3 +1,4 @@
+// Package config loads, validates, and writes mailcat configuration.
 package config
 
 import (
@@ -13,6 +14,7 @@ import (
 	"time"
 )
 
+// Default configuration values.
 const (
 	DefaultMaxUploadBytes = 4 * 1024 * 1024 * 1024 // 4 GiB
 	DefaultOutboxTTL      = 24 * time.Hour
@@ -27,10 +29,12 @@ type Duration struct {
 	time.Duration
 }
 
+// MarshalJSON encodes Duration as a Go duration string.
 func (d Duration) MarshalJSON() ([]byte, error) {
-	return json.Marshal(d.Duration.String())
+	return json.Marshal(d.String())
 }
 
+// UnmarshalJSON parses a Go duration string into Duration.
 func (d *Duration) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -126,7 +130,7 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("config file %s has permissions %04o; must be 0600", path, perm)
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // config file path from XDG or caller
 	if err != nil {
 		return nil, err
 	}
@@ -218,18 +222,19 @@ func Write(path string, cfg *Config, force bool) error {
 	data = append(data, '\n')
 
 	if !force {
+		//nolint:gosec // config file path from XDG or caller
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			return err
 		}
 		if _, err := f.Write(data); err != nil {
-			f.Close()
-			os.Remove(path)
+			_ = f.Close()
+			_ = os.Remove(path)
 			return err
 		}
 		if err := f.Chmod(0o600); err != nil {
-			f.Close()
-			os.Remove(path)
+			_ = f.Close()
+			_ = os.Remove(path)
 			return err
 		}
 		return f.Close()
@@ -241,21 +246,21 @@ func Write(path string, cfg *Config, force bool) error {
 	}
 	tmpPath := tmp.Name()
 	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath)
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
 		return err
 	}
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath)
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
 		return err
 	}
 	if err := tmp.Close(); err != nil {
-		os.Remove(tmpPath)
+		_ = os.Remove(tmpPath)
 		return err
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
-		os.Remove(tmpPath)
+		_ = os.Remove(tmpPath)
 		return err
 	}
 	return nil

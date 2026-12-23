@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+// OutboxMeta holds persisted metadata for an outbox item.
 type OutboxMeta struct {
 	Name      string     `json:"name"`
 	Size      int64      `json:"size"`
@@ -20,19 +21,20 @@ type OutboxMeta struct {
 	AckedAt   *time.Time `json:"acked_at"`
 }
 
+// OutboxItem pairs an outbox ID with its metadata.
 type OutboxItem struct {
 	ID string
 	OutboxMeta
 }
 
 func copyFile(src, dst string) (err error) {
-	in, err := os.Open(src)
+	in, err := os.Open(src) //nolint:gosec // caller-provided source file path
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 
-	out, err := os.Create(dst)
+	out, err := os.Create(dst) //nolint:gosec // staging destination inside outbox_dir
 	if err != nil {
 		return err
 	}
@@ -58,7 +60,7 @@ func OutboxAdd(outboxDir, srcPath string, once bool) (*OutboxItem, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", srcPath)
 	}
-	if err := os.MkdirAll(outboxDir, 0o755); err != nil {
+	if err := os.MkdirAll(outboxDir, 0o750); err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
@@ -68,7 +70,7 @@ func OutboxAdd(outboxDir, srcPath string, once bool) (*OutboxItem, error) {
 	}
 	id := fmt.Sprintf("%016x%x", uint64(now.UnixNano()), rnd)
 	tmpDir := filepath.Join(outboxDir, ".tmp-"+id)
-	if err := os.Mkdir(tmpDir, 0o755); err != nil {
+	if err := os.Mkdir(tmpDir, 0o750); err != nil {
 		return nil, err
 	}
 	committed := false
@@ -97,7 +99,7 @@ func OutboxAdd(outboxDir, srcPath string, once bool) (*OutboxItem, error) {
 		return nil, err
 	}
 	metapath := filepath.Join(tmpDir, "meta.json")
-	if err := os.WriteFile(metapath, metajson, 0o644); err != nil {
+	if err := os.WriteFile(metapath, metajson, 0o600); err != nil {
 		return nil, err
 	}
 
@@ -116,7 +118,7 @@ func ValidOutboxID(id string) bool {
 	}
 	for i := 0; i < len(id); i++ {
 		c := id[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
@@ -137,6 +139,7 @@ func OutboxList(outboxDir string, includeAll bool, ttl time.Duration) ([]OutboxI
 		if !entry.IsDir() || !ValidOutboxID(entry.Name()) {
 			continue
 		}
+		//nolint:gosec // entry.Name() is validated by ValidOutboxID
 		contents, err := os.ReadFile(filepath.Join(outboxDir, entry.Name(), "meta.json"))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -194,6 +197,7 @@ func OutboxRemoveAll(outboxDir string) (int, error) {
 
 func readOutboxMeta(itemDir string) (OutboxMeta, error) {
 	var meta OutboxMeta
+	//nolint:gosec // itemDir is constructed from a validated outbox ID
 	contents, err := os.ReadFile(filepath.Join(itemDir, "meta.json"))
 	if err != nil {
 		return meta, err
@@ -250,6 +254,7 @@ func OutboxOpen(outboxDir, id string, ttl time.Duration) (*os.File, *OutboxMeta,
 	if ttl > 0 && time.Since(meta.CreatedAt) > ttl {
 		return nil, nil, os.ErrNotExist
 	}
+	//nolint:gosec // id is validated by ValidOutboxID and meta.Name is passed through filepath.Base
 	f, err := os.Open(filepath.Join(itemDir, filepath.Base(meta.Name)))
 	if err != nil {
 		return nil, nil, err

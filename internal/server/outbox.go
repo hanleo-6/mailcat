@@ -53,7 +53,7 @@ func (s *Server) handleOutboxIDGet(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "failed to open outbox item")
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(meta.Name))
 	s.logger.Printf("serving outbox %s (%s, %d bytes)", id, meta.Name, meta.Size)

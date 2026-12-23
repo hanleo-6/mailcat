@@ -58,7 +58,7 @@ func TestOutboxAddOrderAndList(t *testing.T) {
 	}
 
 	// IDs created in sequence must sort in creation order.
-	if !(created[0].ID < created[1].ID && created[1].ID < created[2].ID) {
+	if created[0].ID >= created[1].ID || created[1].ID >= created[2].ID {
 		t.Fatalf("IDs not strictly ordered: %s, %s, %s", created[0].ID, created[1].ID, created[2].ID)
 	}
 

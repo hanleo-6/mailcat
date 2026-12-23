@@ -1,3 +1,4 @@
+// Package notify sends desktop notifications over the session D-Bus.
 package notify
 
 import (
@@ -323,6 +324,7 @@ func dirForShowFallback(path string) string {
 }
 
 func xdgOpen(target string) error {
+	//nolint:gosec // fixed binary name "xdg-open" with single path argument
 	cmd := exec.Command("xdg-open", target)
 	if err := cmd.Start(); err != nil {
 		return err

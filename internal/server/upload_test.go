@@ -38,7 +38,8 @@ func buildMultipartBody(t *testing.T, parts []struct {
 	field    string
 	filename string
 	content  []byte
-}) (*bytes.Buffer, string) {
+},
+) (*bytes.Buffer, string) {
 	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)

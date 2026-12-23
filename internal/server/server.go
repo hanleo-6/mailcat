@@ -1,3 +1,4 @@
+// Package server implements the mailcat HTTP API.
 package server
 
 import (
@@ -78,10 +79,10 @@ func (s *Server) Handler() http.Handler {
 
 // Run binds all configured addresses and serves until ctx is cancelled.
 func (s *Server) Run(ctx context.Context) error {
-	if err := os.MkdirAll(s.cfg.InboxDir, 0o755); err != nil {
+	if err := os.MkdirAll(s.cfg.InboxDir, 0o750); err != nil {
 		return fmt.Errorf("create inbox_dir: %w", err)
 	}
-	if err := os.MkdirAll(s.cfg.OutboxDir, 0o755); err != nil {
+	if err := os.MkdirAll(s.cfg.OutboxDir, 0o750); err != nil {
 		return fmt.Errorf("create outbox_dir: %w", err)
 	}
 	if removed, err := store.CleanPartials(s.cfg.InboxDir); err != nil {

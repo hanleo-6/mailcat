@@ -58,7 +58,7 @@ func (f *fakeBus) Notify(summary, body string, actions []string) (uint32, error)
 	return f.nextID, nil
 }
 
-func (f *fakeBus) ShowItems(uris []string, startupID string) error {
+func (f *fakeBus) ShowItems(uris []string, _ string) error {
 	f.mu.Lock()
 	cp := append([]string(nil), uris...)
 	f.showCalls = append(f.showCalls, cp)

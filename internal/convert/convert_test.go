@@ -101,7 +101,7 @@ func TestPoolConvertDeleteAndKeepOriginals(t *testing.T) {
 			cfg.ConvertWorkers = 1
 
 			mn := &mockNotifier{}
-			p := newWithRunner(cfg, mn, log.New(io.Discard, "", 0), 8, func(ctx context.Context, srcPath, dstPath, format string, q int) error {
+			p := newWithRunner(cfg, mn, log.New(io.Discard, "", 0), 8, func(_ context.Context, _, dstPath, format string, q int) error {
 				if format != "jpeg" || q != 90 {
 					return fmt.Errorf("unexpected format=%s q=%d", format, q)
 				}
@@ -157,7 +157,7 @@ func TestPoolCorruptHEICKeepsOriginalAndNotifiesFailure(t *testing.T) {
 	cfg.ConvertWorkers = 1
 
 	mn := &mockNotifier{}
-	p := newWithRunner(cfg, mn, log.New(io.Discard, "", 0), 8, func(ctx context.Context, srcPath, dstPath, format string, q int) error {
+	p := newWithRunner(cfg, mn, log.New(io.Discard, "", 0), 8, func(_ context.Context, _, dstPath, _ string, _ int) error {
 		// Simulate partial write before error.
 		_ = os.WriteFile(dstPath, []byte("half"), 0o644)
 		return errors.New("vips: corrupt heif")
@@ -209,7 +209,7 @@ func TestPoolRespectsConvertWorkersLimit(t *testing.T) {
 	var maxSeen atomic.Int32
 	var done atomic.Int32
 
-	p := newWithRunner(cfg, nil, log.New(io.Discard, "", 0), 64, func(ctx context.Context, srcPath, dstPath, format string, q int) error {
+	p := newWithRunner(cfg, nil, log.New(io.Discard, "", 0), 64, func(_ context.Context, _, dstPath, _ string, _ int) error {
 		cur := active.Add(1)
 		for {
 			prev := maxSeen.Load()
