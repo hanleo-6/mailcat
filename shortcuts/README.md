@@ -83,3 +83,87 @@ Once tested, duplicate the Shortcut, clear the `Token` Text action, and export i
 - [ ] Record observations below:
   - **Photo format received:** _TBD (HEIC or JPEG?)_
   - **Filenames preserved:** _TBD (original names or generic?)_
+
+---
+
+## Get from mailcat
+
+### 1. Create the destination folder on your iPhone
+Open the **Files** app and create a folder named **`mailcat`** (under **On My iPhone** or **iCloud Drive** — remember which one you pick for step 3).
+
+### 2. Create the Shortcut
+Open the **Shortcuts** app, tap **+**, and name it **Get from mailcat**. (You can optionally add it to your Home Screen or Control Center for one-tap pulling.)
+
+### 3. Add Actions (in order)
+
+1. **Text**
+   - Value: `http://<hostname>.local:8766` (same `Host` as *Send to mailcat*, no trailing slash)
+2. **Set Variable**
+   - Variable Name: `Host`, Input: `Text`
+3. **Text**
+   - Value: `<your mailcat token>`
+4. **Set Variable**
+   - Variable Name: `Token`, Input: `Text`
+5. **Get Contents of URL**
+   - URL: `[Host]/outbox`
+   - Expand (**>**):
+     - **Method**: `GET`
+     - **Headers**: Key `Authorization`, Value `Bearer [Token]`
+6. **If** `Contents of URL` (tap pill → set **Type** to **Text**) **contains** `"error"`
+   - **Show Alert**: `Contents of URL`
+   - **Stop This Shortcut**
+   - **End If**
+7. **Get Dictionary from Input**
+   - Input: `Contents of URL` (from step 5) — Shortcuts turns the JSON array into a list of Dictionaries.
+   - *(Tip: store this in a variable `Items` with **Set Variable** so you can reference it cleanly in steps 8 and 10.)*
+8. **Count**
+   - Count `Items` in `Items`
+9. **If** `Count` **is** `0`
+   - **Show Notification**: `Nothing waiting`
+   - **Stop This Shortcut**
+   - **End If**
+10. **Repeat with Each** item in `Items`
+    - Inside the loop:
+      1. **Get Dictionary Value**: Value for `id` in `Repeat Item` → **Set Variable** `ItemID`
+      2. **Get Dictionary Value**: Value for `name` in `Repeat Item` → **Set Variable** `ItemName`
+      3. **Get Contents of URL**
+         - URL: `[Host]/outbox/[ItemID]`
+         - Expand (**>**):
+           - **Method**: `GET`
+           - **Headers**: Key `Authorization`, Value `Bearer [Token]`
+      4. **Match Text**
+         - Pattern: `\.(jpe?g|png|heic|heif|gif|mov|mp4|avif)$`
+         - Text: `[ItemName]`
+         - Expand (**>**) → turn **Case Sensitive** **OFF**
+      5. **If** `Matches` **has any value**
+         - **Save to Photo Album**: `Contents of URL` to `Recents` *(pass `Contents of URL` directly — Photos ignores filenames, and `Set Name` can strip the image type)*
+         - **Add to Variable**: `Saved Photo Media` → `ReceivedPhotos`
+      6. **Otherwise**
+         - **Set Name**: `Contents of URL` to `[ItemName]` (expand **>** → turn **Don't Include File Extension** **ON**)
+         - **Save File**: `Renamed Item`
+           - Expand (**>**):
+             - **Ask Where to Save**: **OFF**
+             - **Subpath / Folder**: select your `mailcat` folder
+             - **Overwrite If File Exists**: **OFF**
+      7. **End If**
+      8. **Get Contents of URL** *(ack only after saving succeeds)*
+         - URL: `[Host]/outbox/[ItemID]/ack`
+         - Expand (**>**):
+           - **Method**: `POST`
+           - **Headers**: Key `Authorization`, Value `Bearer [Token]`
+11. **End Repeat**
+12. **Show Notification**
+    - Body: `Got [Count] from mailcat`
+13. *(Optional)* **If** `ReceivedPhotos` **has any value** → **Quick Look** `ReceivedPhotos` (or **Open App** `Photos`).
+
+### 4. Test checklist (M8)
+Queue a photo and a PDF on your laptop first:
+```fish
+go run ./cmd/mailcat send photo.jpg document.pdf
+go run ./cmd/mailcat serve
+```
+Then run **Get from mailcat** on your iPhone:
+- [ ] Media lands in **Photos**; PDF lands in **Files/mailcat**.
+- [ ] Running **Get from mailcat** a second time shows `"Nothing waiting"` (no duplicates).
+- [ ] Queue 2+ items, cancel the Shortcut halfway → unsaved items stay pending and are picked up on the next run.
+- [ ] Export the Shortcut (with `Token` cleared) to `shortcuts/Get from mailcat.shortcut`.

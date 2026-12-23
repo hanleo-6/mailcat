@@ -9,7 +9,7 @@ AirDrop-style file transfer between an iPhone and a Linux machine. The laptop ru
 - **One-tap phone → laptop uploads** from the iOS Share Sheet, streamed directly to disk with atomic no-clobber publishing.
 - **Desktop notifications** over session D-Bus with *Open* and *Show in folder* actions.
 - **Automatic HEIC conversion** to PNG, JPEG, or AVIF via `libvips` (with optional `.originals/` backup).
-- **Laptop → phone outbox** *(in progress — see [DEVPLAN.md](DEVPLAN.md))*.
+- **Laptop → phone outbox** via `mailcat send` / `ls` / `rm` with TTL pruning and at-least-once delivery.
 
 ## Requirements
 
@@ -38,7 +38,14 @@ In LAN mode, add your laptop's Wi-Fi IP to `listen` in `~/.config/mailcat/config
 |---|---|
 | `mailcat init [--force]` | Create config (`0600`) with a fresh token and data directories |
 | `mailcat serve` | Run the HTTP server in the foreground |
+| `mailcat send [--once] <file>...` | Add files to the outbox (`--once` deletes after pull) |
+| `mailcat ls [--all]` | List outbox items |
+| `mailcat rm <id>... \| --all` | Remove outbox items |
 | `mailcat token` | Print the bearer token from the config |
+
+## Known limitations
+
+- **HEIC conversion queue cap:** the background conversion queue is bounded (`max(64, convert_workers*16)`). If a large bulk upload outpaces `vips` by more than the queue size, overflow HEIC files are still saved intact in `inbox_dir` but left unconverted.
 
 ## Documentation
 
