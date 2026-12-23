@@ -1,0 +1,23 @@
+[Unit]
+Description=mailcat file transfer
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/mailcat serve
+Restart=on-failure
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=256M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=%h/Downloads/mailcat %h/.local/state/mailcat
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0027
+
+[Install]
+WantedBy=graphical-session.target
