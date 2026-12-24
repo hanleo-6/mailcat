@@ -8,6 +8,7 @@ Restart=on-failure
 Nice=10
 IOSchedulingClass=idle
 MemoryMax=256M
+Environment=GOMEMLIMIT=64MiB
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
