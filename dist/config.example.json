@@ -1,0 +1,16 @@
+{
+  "listen": [
+    "127.0.0.1:8766"
+  ],
+  "token": "REPLACE_ME_RUN_MAILCAT_INIT",
+  "inbox_dir": "/home/you/Downloads/mailcat",
+  "outbox_dir": "/home/you/.local/state/mailcat/outbox",
+  "max_upload_bytes": 4294967296,
+  "outbox_ttl": "24h",
+  "prune_interval": "15m",
+  "delete_on_pull": false,
+  "heic_format": "jpeg",
+  "jpeg_quality": 90,
+  "keep_heic": false,
+  "convert_workers": 1
+}
