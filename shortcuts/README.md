@@ -1,23 +1,28 @@
 # mailcat iOS Shortcuts
 
-Setup notes for the two iOS Shortcuts described in [SPEC.md](../SPEC.md#9-ios-shortcuts).
+Setup notes for the two iOS Shortcuts described in [docs/SPEC.md](../docs/SPEC.md#9-ios-shortcuts).
 
-## Prerequisites (LAN / Hotspot mode)
+You can either import (if only you had mailcat to do this...) the ready-made templates directly on your iPhone and fill in `Host` and `Token`:
+- [mailcat_send_mail_template.shortcut](mailcat_send_mail_template.shortcut)
+- [mailcat_get_mail_template.shortcut](mailcat_get_mail_template.shortcut)
 
-1. Make sure `mailcat` is listening on your laptop's LAN (or hotspot) IP in `~/.config/mailcat/config.json`, not just `127.0.0.1:8765`.
-   Find your IP with `ip -4 -br addr`, then update `listen`, e.g.:
-   ```json
-   "listen": ["127.0.0.1:8765", "192.168.1.20:8765"]
-   ```
-   (Later in M10 with Tailscale, you can switch `listen` back to `["127.0.0.1:8765"]`.)
-2. Start the server on your laptop:
-   ```fish
-   go run ./cmd/mailcat serve
-   ```
-3. Grab your bearer token:
-   ```fish
-   go run ./cmd/mailcat token
-   ```
+…or build them manually using the steps below.
+
+## Prerequisites
+
+`Host`:
+a. **Tailscale (recommended):**
+  - run `tailscale serve --bg 8766`
+  - your `Host` is `https://<host>.<tailnet>.ts.net` (make sure no trailing slash or space)
+b. **LAN / Hotspot:**
+  - add your machine's LAN IP to `listen` in `~/.config/mailcat/config.json`, e.g.:
+  ```json
+  "listen": ["127.0.0.1:8766", "192.168.1.20:8766"]
+  ```
+  - your `Host` is `http://<hostname>.local:8766` (no trailing slash).
+
+`Token`:
+- Grab your `Token` with `mailcat token`.
 
 ---
 
@@ -38,16 +43,10 @@ Open the **Shortcuts** app on your iPhone, tap **+**, and name it **Send to mail
 
 ### 3. Add Actions (in order)
 
-1. **Text**
-   - Value: `http://<hostname>.local:8765` (no trailing slash; use `https://<host>.<tailnet>.ts.net` once on Tailscale)
-2. **Set Variable**
-   - Variable Name: `Host`
-   - Input: `Text` (from step 1)
-3. **Text**
-   - Value: `<your mailcat token>`
-4. **Set Variable**
-   - Variable Name: `Token`
-   - Input: `Text` (from step 3)
+1. **Text** → `https://<host>.<tailnet>.ts.net` (or `http://<hostname>.local:8766` in LAN mode — no trailing `/` or space)
+2. **Set Variable** → Name `Host`, Input `Text`
+3. **Text** → `<your mailcat token>`
+4. **Set Variable** → Name `Token`, Input `Text`
 5. **Count**
    - Count `Items` in `Shortcut Input`
 6. **Repeat with Each** item in `Shortcut Input`
@@ -72,38 +71,23 @@ Open the **Shortcuts** app on your iPhone, tap **+**, and name it **Send to mail
 8. **Show Notification**
    - Body: `Sent [Count] to mailcat`
 
-### 4. Exporting (without token)
-Once tested, duplicate the Shortcut, clear the `Token` Text action, and export it via **Share → Export File** into `shortcuts/Send to mailcat.shortcut` (which you can send to your laptop using mailcat itself!).
-
-### 5. Test checklist (M4)
-- [ ] Share a photo from Photos → arrives in `inbox_dir`, desktop notification fires.
-- [ ] Share a PDF from Files → arrives intact.
-- [ ] Share a ~1-minute video → arrives intact.
-- [ ] Temporarily change `Token` to a wrong value → phone shows the failure alert with `{"error":"unauthorized"}`.
-- [ ] Record observations below:
-  - **Photo format received:** _TBD (HEIC or JPEG?)_
-  - **Filenames preserved:** _TBD (original names or generic?)_
-
 ---
 
 ## Get from mailcat
 
-### 1. Create the destination folder on your iPhone
-Open the **Files** app and create a folder named **`mailcat`** (under **On My iPhone** or **iCloud Drive** — remember which one you pick for step 3).
+### 1. \[Optional\] Create the destination folder on your iPhone
+Open the **Files** app and create a folder named **`mailcat`**
 
 ### 2. Create the Shortcut
-Open the **Shortcuts** app, tap **+**, and name it **Get from mailcat**. (You can optionally add it to your Home Screen or Control Center for one-tap pulling.)
+Open the **Shortcuts** app, tap **+**, and name it **Get from mailcat**.
+Add it where you like (e.g. to your Home Screen/Control Center).
 
 ### 3. Add Actions (in order)
 
-1. **Text**
-   - Value: `http://<hostname>.local:8766` (same `Host` as *Send to mailcat*, no trailing slash)
-2. **Set Variable**
-   - Variable Name: `Host`, Input: `Text`
-3. **Text**
-   - Value: `<your mailcat token>`
-4. **Set Variable**
-   - Variable Name: `Token`, Input: `Text`
+1. **Text** → `https://<host>.<tailnet>.ts.net` (same `Host` as *Send to mailcat*, no trailing `/` or space)
+2. **Set Variable** → Name `Host`, Input `Text`
+3. **Text** → `<your mailcat token>`
+4. **Set Variable** → Name `Token`, Input `Text`
 5. **Get Contents of URL**
    - URL: `[Host]/outbox`
    - Expand (**>**):
@@ -156,14 +140,19 @@ Open the **Shortcuts** app, tap **+**, and name it **Get from mailcat**. (You ca
     - Body: `Got [Count] from mailcat`
 13. *(Optional)* **If** `ReceivedPhotos` **has any value** → **Quick Look** `ReceivedPhotos` (or **Open App** `Photos`).
 
-### 4. Test checklist (M8)
-Queue a photo and a PDF on your laptop first:
-```fish
-go run ./cmd/mailcat send photo.jpg document.pdf
-go run ./cmd/mailcat serve
+---
+
+## Now test both directions!
+
+**iPhone → Linux (*Send to mailcat*):**
+- Open a photo, PDF, or video on your iPhone → **Share → Send to mailcat**.
+- It lands in `~/Downloads/mailcat` and pops up a desktop notification with **Open** and **Show in folder**.
+
+**Linux → iPhone (*Get from mailcat*):**
+Queue a photo and a file on your Linux machine:
+```sh
+mailcat send photo.jpg document.pdf
 ```
 Then run **Get from mailcat** on your iPhone:
-- [ ] Media lands in **Photos**; PDF lands in **Files/mailcat**.
-- [ ] Running **Get from mailcat** a second time shows `"Nothing waiting"` (no duplicates).
-- [ ] Queue 2+ items, cancel the Shortcut halfway → unsaved items stay pending and are picked up on the next run.
-- [ ] Export the Shortcut (with `Token` cleared) to `shortcuts/Get from mailcat.shortcut`.
+- Media lands in **Photos**; PDFs and other files land in **Files/mailcat/**.
+- Running it a second time shows `"Nothing waiting"`.

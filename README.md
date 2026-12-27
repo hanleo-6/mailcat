@@ -1,54 +1,119 @@
 # mailcat
 
-[NOTE: all other text here is AI gen, currently very much vibe coding an MVP ]
+[![CI](https://github.com/hanleo-6/mailcat/actions/workflows/ci.yml/badge.svg)](https://github.com/hanleo-6/mailcat/actions/workflows/ci.yml)
 
-AirDrop-style file transfer between an iPhone and a Linux machine. The laptop runs a single Go daemon; the iPhone uses two iOS Shortcuts.
+AirDrop but between iOS and Linux.
 
-## Features
+This tool is for you if:
 
-- **One-tap phone → laptop uploads** from the iOS Share Sheet, streamed directly to disk with atomic no-clobber publishing.
-- **Desktop notifications** over session D-Bus with *Open* and *Show in folder* actions.
-- **Automatic HEIC conversion** to PNG, JPEG, or AVIF via `libvips` (with optional `.originals/` backup).
-- **Laptop → phone outbox** via `mailcat send` / `ls` / `rm` with TTL pruning and at-least-once delivery.
+1. You have an iOS device, with Shortcuts.
+2. You have a Linux device.
+3. And you want to AirDrop between them.
 
-## Requirements
+Service profile:
+- Runs a Go daemon (~3.5 MB RAM at idle).
+- Two iOS Shortcuts needed.
+- \[Optional\] A Tailnet between the devices.
 
-- Go 1.22+
-- `libvips` + `libheif` (optional — for HEIC conversion; set `"heic_format": "keep"` to disable)
-- `avahi` for `<hostname>.local` discovery on LAN, or Tailscale for off-LAN HTTPS access
+---
 
-## Quick start
+## How you would use it
+
+### iPhone → Linux
+1. Open a file (photo, video, PDF, etc.) on iOS device → **Share → Send to mailcat**.
+2. `mailcat` streams to `~/Downloads/mailcat/`.
+3. \[Optional\] If it's a `.heic`, `libvips` converts it in the background (to JPEG/PNG/AVIF by your choice).
+4. A desktop notification pops up with **Open** and **Show in folder**.
+
+### Linux → iPhone
+Queue files from your terminal:
 
 ```sh
-# Build
-go build -o ~/.local/bin/mailcat ./cmd/mailcat
+$ mailcat send notes.pdf cat.jpg
+18f356e2b621dc8680ee684d  notes.pdf
+18f356e2b68115c3d29be49e  cat.jpg
 
-# Create ~/.config/mailcat/config.json (0600), inbox/outbox dirs, and print the bearer token
-mailcat init
+$ mailcat send --once wifi-password.txt   # once flag so deletes from disk right after your phone pulls it
+18f356e30a91bc120f4e812a  wifi-password.txt
 
-# Run the server
-mailcat serve
+# To see what mailcat has:
+$ mailcat ls
+ID                        NAME               SIZE      AGE  STATE
+18f356e2b621dc8680ee684d  notes.pdf          48.2 KiB  12s  pending
+18f356e2b68115c3d29be49e  cat.jpg            3.1 MiB   12s  pending
+18f356e30a91bc120f4e812a  wifi-password.txt  64 B      4s   once
 ```
 
-In LAN mode, add your laptop's Wi-Fi IP to `listen` in `~/.config/mailcat/config.json` (e.g. `["127.0.0.1:8766", "192.168.1.20:8766"]`). For iOS Shortcut setup, see [shortcuts/README.md](shortcuts/README.md).
+Then tap **Get from mailcat** on your iPhone:
+- Photos & videos go to **Photos**.
+- Everything else lands in **Files** → **mailcat** folder.
+- Items are only marked pulled *after* your phone saves them, so cancelling halfway never loses a file.
+
+---
+
+## Quick start (5 minutes)
+
+### 1. Install
+Requires Go 1.22+.
+Optional: `libvips` + `libheif` for HEIC conversion.
+
+```sh
+go install github.com/hanleo-6/mailcat/cmd/mailcat@latest
+# or from source:
+make install
+```
+
+### 2. Initialise config & token
+```sh
+$ mailcat init
+wrote /home/you/.config/mailcat/config.json
+<your-random-bearer-token>
+```
+`config.json` is created with mode `0600`.
+See [dist/config.example.json](dist/config.example.json) for all options.
+
+### 3. Run it (as a `systemd` user service)
+```sh
+mkdir -p ~/.config/systemd/user
+cp dist/mailcat.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now mailcat.service
+```
+*(You can also run `mailcat serve` directly in a terminal to try it out.)*
+
+### 4. Connect your iPhone
+**Recommended: Tailscale (works on Wi-Fi, hotspot, and mobile data with HTTPS):**
+```sh
+# use an obscure port number
+tailscale serve --bg 8766
+```
+Keep `"listen": ["127.0.0.1:8766"]` in `config.json`. Your `Host` is `https://<machine>.<tailnet>.ts.net`.
+
+**LAN-only alternative:** add your machine's Wi-Fi IP to `listen` in `config.json` (e.g. `["127.0.0.1:8766", "192.168.1.20:8766"]`) and use `http://<hostname>.local:8766` via Avahi.
+
+### 5. Set up the two iOS Shortcuts
+Import the templates in [shortcuts/](shortcuts/) or build them in ~2 minutes following [shortcuts/README.md](shortcuts/README.md). Paste your `Host` and the output of `mailcat token`.
+
+---
 
 ## Commands
 
-| Command | Description |
+| Command | What it does |
 |---|---|
-| `mailcat init [--force]` | Create config (`0600`) with a fresh token and data directories |
+| `mailcat init [--force]` | Create `config.json`, inbox/outbox dirs, and print token |
 | `mailcat serve` | Run the HTTP server in the foreground |
-| `mailcat send [--once] <file>...` | Add files to the outbox (`--once` deletes after pull) |
-| `mailcat ls [--all]` | List outbox items |
-| `mailcat rm <id>... \| --all` | Remove outbox items |
-| `mailcat token` | Print the bearer token from the config |
+| `mailcat send [--once] <file>...` | Add files to the outbox (`--once` deletes immediately after pull) |
+| `mailcat ls [--all]` | List pending outbox items (`--all` includes already-pulled items) |
+| `mailcat rm <id>... \| --all` | Delete outbox items |
+| `mailcat token` | Print your bearer token |
+| `mailcat version` | Print the binary version |
 
-## Known limitations
+---
 
-- **HEIC conversion queue cap:** the background conversion queue is bounded (`max(64, convert_workers*16)`). If a large bulk upload outpaces `vips` by more than the queue size, overflow HEIC files are still saved intact in `inbox_dir` but left unconverted.
+## Good to know
 
-## Documentation
-
-- [SPEC.md](SPEC.md) — full architecture, HTTP API, security model, and systemd unit
-- [DEVPLAN.md](DEVPLAN.md) — implementation milestones and test criteria
-- [shortcuts/README.md](shortcuts/README.md) — iOS Shortcut setup notes
+- **Tailscale vs LAN:** Tailscale mode keeps `mailcat` bound to `127.0.0.1` only (no open Wi-Fi ports) and encrypts your token end-to-end.
+- **HEIC conversion:** set `"heic_format"` in `config.json` to `"jpeg"` (fast, small), `"png"`, `"avif"`, or `"keep"` (no conversion). If you bulk-send 65+ HEICs faster than `vips` can keep up, overflow files are still saved intact as `.heic`.
+- **Outbox cleanup:** queued files auto-expire after `outbox_ttl` (`24h` default). Use `mailcat send --once` for sensitive or large files you want deleted the moment your phone pulls them.
+- **Gotchas:** `mailcat` refuses to start if `config.json` isn't `0600` or if `listen` binds a wildcard (`0.0.0.0` / `:port`).
+- **More details:** [docs/SPEC.md](docs/SPEC.md) written for agents; [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
