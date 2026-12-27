@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -26,6 +27,8 @@ const (
 	exitRuntime = 1
 	exitUsage   = 2
 )
+
+var version = "dev"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -50,6 +53,9 @@ func run(args []string) int {
 		return runRm(args[1:])
 	case "token":
 		return runToken(args[1:])
+	case "version", "-v", "--version":
+		fmt.Println(resolveVersion())
+		return exitOK
 	case "-h", "--help", "help":
 		printUsage(os.Stdout)
 		return exitOK
@@ -70,6 +76,17 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  ls [--all]               List outbox items")
 	_, _ = fmt.Fprintln(w, "  rm <id>... | --all       Remove outbox items")
 	_, _ = fmt.Fprintln(w, "  token                    Print the bearer token from the config")
+	_, _ = fmt.Fprintln(w, "  version                  Print the mailcat version")
+}
+
+func resolveVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
 }
 
 func runInit(args []string) int {
